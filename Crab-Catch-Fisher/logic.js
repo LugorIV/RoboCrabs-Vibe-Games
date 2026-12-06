@@ -60,6 +60,14 @@
     let questionActive = false;
     const isQuestionMode = m => ["question", "habitat-question", "range-question", "baby-crab-question", "blue-crab-question"].includes(m);
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function shuffledAnswers(answers) {
+      const result = answers.slice();
+      for (let i = result.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [result[i], result[j]] = [result[j], result[i]];
+      }
+      return result;
+    }
     function updateCrabTally() {
       ctx.ui.hud.bar("Crabs since quiz", crabsSinceQuiz, 10);
     }
@@ -209,12 +217,12 @@
       if (!c.isBig) {
         mode = "question";
         askQuestion("Baby crab! Can a catfish eat crabs?");
-        choice = ctx.ui.toolbar([
+        choice = ctx.ui.toolbar(shuffledAnswers([
           { id: "catfish-yes", label: "Yes, sometimes" },
           { id: "catfish-no", label: "No, never" },
           { id: "catfish-plants", label: "Only sea plants" },
           { id: "catfish-air", label: "Only air bubbles" }
-        ], { onSelect: answerCatfish });
+        ]), { onSelect: answerCatfish });
         return;
       }
       ctx.ui.banner("Big blue crab");
@@ -234,7 +242,7 @@
       blueCrabQuestionIndex += 1;
       mode = "blue-crab-question";
       askQuestion(question.text);
-      choice = ctx.ui.toolbar(question.answers, { onSelect: answerBlueCrabQuiz });
+      choice = ctx.ui.toolbar(shuffledAnswers(question.answers), { onSelect: answerBlueCrabQuiz });
       showBlueCrabQuiz.current = question;
     }
     function answerBlueCrabQuiz(answer) {
@@ -260,12 +268,12 @@
       quizShown = true;
       mode = "habitat-question";
       askQuestion("True or false: Crabs eat crabs.");
-      choice = ctx.ui.toolbar([
+      choice = ctx.ui.toolbar(shuffledAnswers([
         { id: "crabs-true", label: "True" },
         { id: "crabs-false", label: "False" },
         { id: "crabs-sometimes", label: "Only in winter" },
         { id: "crabs-never", label: "Only when flying" }
-      ], { onSelect: answerHabitat });
+      ]), { onSelect: answerHabitat });
     }
     function answerHabitat(answer) {
       if (mode !== "habitat-question") return;
@@ -305,12 +313,12 @@
       rangeQuizShown = true;
       mode = "range-question";
       askQuestion("Where are blue crabs native to?");
-      choice = ctx.ui.toolbar([
+      choice = ctx.ui.toolbar(shuffledAnswers([
         { id: "range-western-atlantic", label: "Western Atlantic" },
         { id: "range-eastern-pacific", label: "Eastern Pacific" },
         { id: "range-indian", label: "Indian Ocean" },
         { id: "range-arctic", label: "Arctic Ocean" }
-      ], { onSelect: answerRangeQuiz });
+      ]), { onSelect: answerRangeQuiz });
       return true;
     }
     function answerRangeQuiz(answer) {
@@ -343,12 +351,12 @@
       babyCrabQuizShown = true;
       mode = "baby-crab-question";
       askQuestion("Which sea animal often eats baby crabs?");
-      choice = ctx.ui.toolbar([
+      choice = ctx.ui.toolbar(shuffledAnswers([
         { id: "baby-crabs-fish", label: "Bigger blue crabs" },
         { id: "baby-crabs-seaweed", label: "Seaweed" },
         { id: "baby-crabs-sunlight", label: "Sunlight" },
         { id: "baby-crabs-shells", label: "Empty shells" }
-      ], { onSelect: answerBabyCrabQuiz });
+      ]), { onSelect: answerBabyCrabQuiz });
       return true;
     }
     function answerBabyCrabQuiz(answer) {

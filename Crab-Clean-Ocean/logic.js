@@ -7,8 +7,6 @@
       { id: "up", label: "Swim up", keys: ["ArrowUp", "KeyW"] },
       { id: "down", label: "Swim down", keys: ["ArrowDown", "KeyS"] }
     ] });
-    // The kit places this picture on the background layer, beneath the reef,
-    // so the playfield stays scenic without covering the game artwork.
     ctx.assets.background("sunny-reef", { fit: "cover" });
     const depthTint = new PIXI.Graphics();
     const shadow = new PIXI.Graphics();
@@ -59,22 +57,8 @@
     const quizUi = ReefQuizLayout.createQuizUi(ctx, index => {
       if (quizOpen && quizToolbar) quizToolbar.select("answer-" + index);
     });
-    const quizLayer = quizUi.layer;
-    const quizCards = quizUi.cards;
-    ctx.layers.ui.addChild(quizLayer);
+    ctx.layers.ui.addChild(quizUi.layer);
 
-    const endOverlay = document.getElementById("game-over");
-    const endMessage = document.getElementById("end-message");
-    const endScore = document.getElementById("end-score");
-    document.getElementById("restart-button").addEventListener("click", () => {
-      endOverlay.hidden = true;
-      ctx.restart();
-    });
-    function showEnd(message) {
-      endMessage.textContent = message;
-      endScore.textContent = "Score: " + score;
-      endOverlay.hidden = false;
-    }
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
     function resize(size) {
@@ -86,16 +70,15 @@
       y = clamp(y, bounds.top, bounds.bottom);
       catfishFit = Math.max(1, width * 1.3 / CATFISH_SIZE);
       ReefLevelLayout.drawDepthTint(depthTint, width, height, level, LEVEL_COUNT);
-      // All items use normalized layout on a resize, so even a narrow reef stays reachable.
       ReefLevelLayout.layoutItems(items, total, level, width, bounds);
       if (choosingCharacter) characterPicker.resize(width, height);
-      if (quizOpen) quizUi.layout(quizQuestions[(level - 1) % quizQuestions.length].choices, width, height);
+      if (quizUi.layer.visible) {
+        quizUi.layout(quizQuestions[(level - 1) % quizQuestions.length].choices, width, height);
+      }
     }
-
     function dangerLevel() {
       return Math.ceil(level / LEVEL_COUNT * 5);
     }
-
     function hud() {
       ctx.ui.hud.score(score);
       ctx.ui.hud.text("shells", "Shells: " + shells);
@@ -111,7 +94,6 @@
       });
       ctx.ui.hud.timer(Math.ceil(seconds));
     }
-
     const boostShop = ReefBoostShop.create(ctx, {
       levels: boostLevels,
       getShells: () => shells,
@@ -137,18 +119,16 @@
       shopOpen = false;
       quizOpen = false;
       quizShownThisLevel = false;
+      quizUi.clearResult();
       ctx.ui.hud.text("shop", null);
       ctx.ui.hud.text("quiz", null);
-      quizCards.forEach(card => { card.view.visible = false; });
       const deepReef = level > SUNNY_LEVELS;
       total = level <= SUNNY_LEVELS
         ? 3 + level * 3
         : DEEP_REEF_ITEMS + (level - SUNNY_LEVELS - 1) * 3;
       remaining = total;
-      // Later reefs add cleanup targets while keeping enough time to explore.
       const netCount = Math.max(0, Math.ceil((total - NET_KIND) / keys.length));
       const baseSeconds = 40 - (level - 1) * 2;
-      // Each extra net hit needs time too, so keep the deeper reefs fair.
       seconds = Math.min(70, Math.max(22, baseSeconds + netCount * 1.1));
       x = width / 2;
       y = (bounds.top + bounds.bottom) / 2;
@@ -164,7 +144,6 @@
       hud();
       const danger = dangerLevel();
       if (danger >= 4 && danger > previousDanger) {
-        // A quick rising electronic sting overlays the music as danger climbs.
         ctx.sfx.play("laser.phaser_up_01", { volume: 0.5 });
       }
       previousDanger = danger;
@@ -194,7 +173,6 @@
     }
 
     function reset() {
-      endOverlay.hidden = true;
       playerViews.forEach((view, i) => { view.visible = i === selectedCharacter; });
       crab = playerViews[selectedCharacter];
       choosingCharacter = false;
@@ -249,6 +227,7 @@
       quizOpen = true;
       playing = false;
       const question = quizQuestions[(level - 1) % quizQuestions.length];
+      quizUi.clearResult();
       ctx.ui.hud.text("quiz", "Blue crab quiz: " + question.question);
       quizUi.layout(question.choices, width, height);
       quizToolbar = ctx.ui.toolbar(question.choices.map((choice, index) => ({
@@ -265,8 +244,16 @@
       const question = quizQuestions[(level - 1) % quizQuestions.length];
       const choice = Number(id.slice("answer-".length));
       quizOpen = false;
-      quizLayer.visible = false;
-      quizCards.forEach(card => { card.view.visible = false; });
+      const needsCatfish = choice !== question.answer && shieldCharges === 0;
+      quizUi.showResult(choice, question.answer, 3.2, () => {
+        quizUi.clearResult();
+        if (needsCatfish) {
+          catfishPopup = CATFISH_POPUP_SECONDS;
+          catfish.visible = true;
+        } else {
+          playing = true;
+        }
+      });
       if (quizToolbar) {
         quizToolbar.remove();
         quizToolbar = null;
@@ -278,20 +265,16 @@
         hud();
         ctx.ui.banner("Correct! " + question.fact, { seconds: 2.5 });
         ctx.sfx.play("pickup.metal_clink_02", { volume: 0.6 });
-        playing = true;
       } else if (shieldCharges > 0) {
         shieldCharges--;
-        ctx.ui.banner("Bubble guard blocked the catfish! " + shieldCharges + " guard(s) left.", { seconds: 2.5 });
+        ctx.ui.banner("Not quite! Look for the green answer. Bubble guard saved you! " + shieldCharges + " guard(s) left.", { seconds: 4 });
         ctx.sfx.play("water.splash_06", { volume: 0.5 });
-        playing = true;
       } else {
-        ctx.ui.banner("Wrong answer! A huge sharp-toothed catfish lunges out!", { seconds: 2.5 });
+        ctx.ui.banner("Not quite! The green choice shows the correct answer.", { seconds: 4 });
         ctx.fx.shake(0.55); ctx.fx.flash();
         ctx.sfx.play("water.splash_10", { volume: 0.7 });
-        catfishPopup = CATFISH_POPUP_SECONDS;
-        catfish.visible = true;
-        playing = false;
       }
+      playing = false;
     }
 
     function openShop() {
@@ -313,7 +296,6 @@
         ctx.music.stop({ fade: 1 });
         ctx.sfx.play("jingle.fanfare_01");
         ctx.emit("win");
-        showEnd("All 10 reef challenges are clean!");
         ctx.ui.win({ score, stars: 3 });
       } else {
         level++;
@@ -331,6 +313,7 @@
           playing = true;
         }
       }
+      quizUi.update(dt);
       if (transition > 0) {
         transition -= dt;
         if (transition <= 0) openShop();
@@ -356,7 +339,6 @@
         ctx.sfx.play("water.splash_10", { volume: 0.7 });
         ctx.music.stop({ fade: 1 });
         ctx.emit("lose");
-        showEnd("Time is up!");
         ctx.ui.gameOver({ score });
         return;
       }
