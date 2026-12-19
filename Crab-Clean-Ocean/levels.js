@@ -73,8 +73,17 @@
       layer.addChild(view);
       return { view, background, label };
     });
+    const resultBackground = new PIXI.Graphics();
+    const resultLabel = new PIXI.Text({ text: "", style: {
+      fontFamily: ctx.ui.fonts.body, fontSize: 18, fontWeight: "800",
+      fill: 0x07516b, wordWrap: true, wordWrapWidth: 300, align: "center"
+    } });
+    layer.addChild(resultBackground, resultLabel);
+    let resultState = null, lastLayout = null;
+    let revealTimer = 0, revealDone = null;
 
     function layout(choices, width, height) {
+      lastLayout = { choices, width, height };
       const margin = 10;
       const gap = 8;
       const cardWidth = Math.min(270, Math.max(44,
@@ -85,25 +94,65 @@
       const yPos = clamp(height * 0.56 - cardHeight / 2,
         48, Math.max(48, height - cardHeight - 100));
 
-      // Keep the answer choices in one predictable horizontal row. Their
-      // narrow phone-sized cards wrap the labels but remain easy to tap.
       choices.forEach((choice, index) => {
         const card = cards[index];
         card.label.text = (index + 1) + ". " + choice;
         card.label.style.wordWrapWidth = Math.max(40, cardWidth - 24);
         card.label.x = 12;
         card.label.y = Math.max(6, (cardHeight - card.label.height) / 2);
+        const isAnswer = resultState && index === resultState.answer;
+        const isWrongPick = resultState && index === resultState.selected &&
+          resultState.selected !== resultState.answer;
+        const fill = isAnswer ? 0xc9f5d5 : isWrongPick ? 0xffd9d4 : 0xe8fbff;
+        const stroke = isAnswer ? 0x159447 : isWrongPick ? 0xc83e36 : 0x1686bc;
         card.background.clear()
-          .rect(0, 0, cardWidth, cardHeight).fill(0xe8fbff)
-          .rect(0, 0, cardWidth, cardHeight).stroke({ width: 3, color: 0x1686bc });
+          .rect(0, 0, cardWidth, cardHeight).fill(fill)
+          .rect(0, 0, cardWidth, cardHeight).stroke({ width: 3, color: stroke });
         card.view.position.set(firstX + index * (cardWidth + gap), yPos);
         card.view.hitArea = new PIXI.Rectangle(0, 0, cardWidth, cardHeight);
         card.view.visible = true;
       });
+      resultBackground.visible = Boolean(resultState);
+      resultLabel.visible = Boolean(resultState);
+      if (resultState) {
+        const panelY = Math.max(8, yPos - 66);
+        resultBackground.clear().rect(10, panelY, width - 20, 54).fill(0xf2fff5)
+          .rect(10, panelY, width - 20, 54).stroke({ width: 3, color: 0x159447 });
+        resultLabel.text = "Correct answer: " + choices[resultState.answer];
+        resultLabel.style.wordWrapWidth = Math.max(100, width - 40);
+        resultLabel.x = 20;
+        resultLabel.y = panelY + Math.max(4, (54 - resultLabel.height) / 2);
+      }
       layer.visible = true;
     }
 
-    return { layer, cards, layout };
+    function showResult(selected, answer, seconds, onDone) {
+      resultState = { selected, answer };
+      revealTimer = seconds;
+      revealDone = onDone;
+      if (lastLayout) layout(lastLayout.choices, lastLayout.width, lastLayout.height);
+    }
+
+    function clearResult() {
+      resultState = null;
+      revealTimer = 0;
+      revealDone = null;
+      resultBackground.visible = false;
+      resultLabel.visible = false;
+      layer.visible = false;
+    }
+
+    function update(dt) {
+      if (revealTimer <= 0) return;
+      revealTimer = Math.max(0, revealTimer - dt);
+      if (revealTimer === 0 && revealDone) {
+        const onDone = revealDone;
+        revealDone = null;
+        onDone();
+      }
+    }
+
+    return { layer, cards, layout, showResult, clearResult, update, isRevealing: () => revealTimer > 0 };
   }
 
   let laidOutLevel = null, laidOutTotal = -1;
@@ -133,7 +182,7 @@
   }
 
   const boostTypes = [
-    { id: "speed", label: "Swim faster", icon: "⚡", costs: [30, 50, 75, 105, 140, 180] },
+    { id: "speed", label: "Swim faster", icon: "⚡", costs: [20, 35, 55, 80, 110, 145] },
     { id: "reach", label: "Cleanup reach", icon: "🫧", costs: [25, 45, 70, 100, 135] },
     { id: "shells", label: "Shell bonus", icon: "🐚", costs: [35, 60, 90, 125] },
     { id: "score", label: "Pearl polish", icon: "💎", costs: [40, 70, 105, 145] },
